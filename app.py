@@ -438,7 +438,8 @@ def after_keyboard(sid, cards=True, quiz=True):
     rows = [row] if row else []
     rows.append([{"text": "🤖 اسأل رفيق AI", "callback_data": "m:rafiqai", "style": "primary"},
                  {"text": "🔄 درس جديد", "callback_data": "m:oneclick", "style": "success"}])
-    rows.append([{"text": "🌐 فتح رفيق الدراسة", "url": SITE_URL}])
+    rows.append([{"text": "🌐 فتح رفيق الدراسة", "url": SITE_URL},
+                 {"text": "🏠 القائمة الرئيسية", "callback_data": "menu"}])
     return rows
 
 
@@ -662,7 +663,8 @@ def run_tool(chat_id, gen, content, source, status=None):
             send(chat_id, out + "\n\n<i>%s</i>" % esc(DISCLAIMER),
                  [[{"text": "⚡ One-Click Study", "callback_data": "m:oneclick", "style": "success"},
                    {"text": "🤖 رفيق AI", "callback_data": "m:rafiqai", "style": "primary"}],
-                  [{"text": "🌐 فتح رفيق الدراسة", "url": SITE_URL}]])
+                  [{"text": "🌐 فتح رفيق الدراسة", "url": SITE_URL},
+                   {"text": "🏠 القائمة الرئيسية", "callback_data": "menu"}]])
     except EmptyPack as e:
         log.info("empty: %s", e)
         edit_or_send(chat_id, status,
