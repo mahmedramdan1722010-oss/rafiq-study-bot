@@ -147,7 +147,9 @@ SYS_PROMPT = """أنت «رفيق الدراسة»، مساعد دراسي عر�
   "quiz": [{"q": "سؤال", "options": ["أ", "ب", "ج", "د"], "answer_index": 0, "explain": "سبب الإجابة"}]
 }
 
-الشروط: من 5 إلى 9 نقاط في summary، من 8 إلى 12 بطاقة، من 5 إلى 8 أسئلة، كل سؤال 4 اختيارات وanswer_index من 0 إلى 3."""
+الشروط: من 5 إلى 9 نقاط في summary، من 8 إلى 12 بطاقة، من 5 إلى 8 أسئلة، كل سؤال 4 اختيارات وanswer_index من 0 إلى 3.
+وزّع الإجابات الصحيحة على المواضع الأربعة بالتساوي تقريبًا — لا تجعل معظمها في نفس الاختيار.
+لو النص ليس درسًا حقيقيًا (إعلان، صفحة موقع، نص غير مفهوم)، أرجع summary وflashcards وquiz كقوائم فارغة واكتب السبب في note."""
 
 
 def groq_chat(messages, json_mode=True, max_tokens=2600):
@@ -196,6 +198,10 @@ def parse_json(raw):
     raise RuntimeError("bad json from model")
 
 
+class EmptyPack(Exception):
+    pass
+
+
 def normalise(d, lesson_text):
     out = {"title": str(d.get("title") or "درسك").strip()[:120],
            "note": str(d.get("note") or "").strip()[:300],
@@ -220,10 +226,15 @@ def normalise(d, lesson_text):
             ai = 0
         if ai < 0 or ai >= len(opts):
             ai = 0
-        out["quiz"].append({"q": str(q["q"]).strip()[:400], "options": opts,
-                            "answer_index": ai, "explain": str(q.get("explain") or "").strip()[:400]})
+        # shuffle options so the right answer isn't always in the same slot
+        right = opts[ai]
+        shuffled = opts[:]
+        random.shuffle(shuffled)
+        out["quiz"].append({"q": str(q["q"]).strip()[:400], "options": shuffled,
+                            "answer_index": shuffled.index(right),
+                            "explain": str(q.get("explain") or "").strip()[:400]})
     if not out["summary"] and not out["flashcards"] and not out["quiz"]:
-        raise RuntimeError("empty pack")
+        raise EmptyPack(out["note"])
     return out
 
 
@@ -385,7 +396,8 @@ def handle_message(msg):
         return
 
     if not rate_ok(uid):
-        send(chat_id, "⏳ استنى شوية يا %s — وصلت لحد الاستخدام دلوقتي. جرّب تاني بعد كام دقيقة 🙏" % esc(name))
+        who = (" يا " + esc(name)) if name else ""
+        send(chat_id, "⏳ استنى شوية%s — وصلت لحد الاستخدام دلوقتي. جرّب تاني بعد كام دقيقة 🙏" % who)
         return
 
     # ---- photo of a page
@@ -486,6 +498,12 @@ def run_pipeline(chat_id, lesson_text, source_label):
     status = send(chat_id, "🧠 بذاكر الدرس وأجهز الملخص والكروت والأسئلة… ⏳")
     try:
         pack = build_study_pack(lesson_text, source_label)
+    except EmptyPack as e:
+        log.info("empty pack: %s", e)
+        edit_or_send(chat_id, status,
+                     "🤔 النص اللي وصلني مش واضح كدرس — شكله إعلان أو صفحة موقع أو نص مقطّع.\n"
+                     "ابعت صفحة الدرس نفسها 📸 أو انسخ نص الدرس ✍️ وأنا أجهزلك الحزمة.")
+        return
     except Exception as e:
         log.warning("pack failed: %s", e)
         edit_or_send(chat_id, status, "⚠️ حصلت مشكلة وأنا بجهز الحزمة. جرّب تبعث الدرس تاني بعد لحظة 🙏")
