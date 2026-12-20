@@ -42,6 +42,8 @@ app = Flask(__name__)
 
 STARTED_AT = time.time()
 SESSIONS = {}          # chat_id -> session dict
+SEEN_UPDATES = []      # recent update_ids, so a Telegram retry can't double-process
+SEEN_LOCK = threading.Lock()
 RATE = {}              # user_id -> {"hits": [...], "day": str, "count": int}
 RATE_LOCK = threading.Lock()
 
@@ -340,6 +342,15 @@ def rate_ok(user_id):
 
 # ---------------------------------------------------------------- handlers
 def handle_update(upd):
+    uid = upd.get("update_id")
+    if uid is not None:
+        with SEEN_LOCK:
+            if uid in SEEN_UPDATES:
+                log.info("duplicate update %s ignored", uid)
+                return
+            SEEN_UPDATES.append(uid)
+            if len(SEEN_UPDATES) > 400:
+                del SEEN_UPDATES[:200]
     try:
         if "callback_query" in upd:
             handle_callback(upd["callback_query"])
